@@ -1,13 +1,18 @@
 # Python Network Monitor
 
-A small Python command-line tool for checking HTTP availability and observing
-response times. It demonstrates asynchronous Python, HTTP requests, timeouts,
-basic error handling, and simple performance reporting.
+A small Python toolkit for learning HTTP availability monitoring, asynchronous
+network checks, browser-level page loading, timeouts, and basic performance
+reporting.
 
-This is an availability monitor, not a load-testing or stress-testing tool.
-It deliberately has conservative limits: at most 25 checks per run and at most
-3 simultaneous requests. External hosts are blocked unless the operator
-explicitly supplies an opt-in flag.
+The repository provides two deliberately conservative tools:
+
+- **HTTP monitor** — repeated, low-rate HTTP/HTTPS checks using aiohttp.
+- **Browser monitor (optional)** — one headless Chrome/Chromium page load using
+  Selenium, useful when you need to observe browser-level rendering/navigation.
+
+Neither tool is a load generator. Both default to localhost-only operation.
+External hosts require an explicit opt-in flag and must be owned by you or
+covered by authorization.
 
 ## Features
 
@@ -16,14 +21,18 @@ explicitly supplies an opt-in flag.
 - Configurable request count, concurrency, interval, and timeout.
 - Accurate separation of HTTP responses from connection errors and timeouts.
 - Summary containing response counts and latency measurements.
+- Optional single-session Selenium page-load check.
 - Localhost-only operation by default.
-- No Tor integration, IP rotation, spoofed browser identities, or flooding mode.
+- No Tor integration, IP rotation, spoofed browser identities, parallel browser
+  bursts, or challenge bypass.
 
 ## Requirements
 
 - Python 3.10 or newer.
 - pip.
 - Network access to the local test server or authorized host.
+- Optional browser check: Google Chrome or Chromium and the Selenium Python
+  package. Selenium is not required for the HTTP monitor.
 
 ## Installation
 
@@ -44,10 +53,17 @@ Windows PowerShell:
     py -m venv .venv
     .venv\Scripts\Activate.ps1
 
-Install dependencies:
+Install the HTTP monitor dependency:
 
     python -m pip install --upgrade pip
     pip install -r requirements.txt
+
+To enable the optional browser monitor:
+
+    pip install selenium
+
+Install Chrome or Chromium separately if it is not already available. Selenium
+Manager attempts to locate or obtain a compatible browser driver.
 
 ## Run locally
 
@@ -56,13 +72,26 @@ Start a local HTTP server in one terminal:
     python -m http.server 8000
 
 In a second terminal, from the project directory and with the virtual
-environment active, run:
+environment active, run the HTTP monitor:
 
     python src/network_monitor.py http://127.0.0.1:8000
 
 The default is five checks, one at a time, with a one-second interval.
 
+### Optional browser check
+
+The browser monitor loads one page in one headless browser session:
+
+    python src/browser_monitor.py http://127.0.0.1:8000
+
+It reports the document title, final URL, whether the document reached the
+complete ready state, and elapsed page-load time. It does not report raw HTTP
+status codes because Selenium's browser navigation interface does not provide
+that measurement directly.
+
 ## Command-line options
+
+Show HTTP monitor options:
 
     python src/network_monitor.py --help
 
@@ -70,11 +99,19 @@ Example with a few checks against a host you own or are authorized to monitor:
 
     python src/network_monitor.py https://example.org --allow-external --requests 5 --concurrency 1 --interval 2 --timeout 10
 
+Show browser monitor options:
+
+    python src/browser_monitor.py --help
+
+Example browser check for an authorized external host:
+
+    python src/browser_monitor.py https://example.org --allow-external --timeout 15
+
 The external-host flag is an explicit acknowledgement, not proof of permission.
 Only use it for systems you own or have written authorization to test. Respect
 the system owner's monitoring policy and stop if asked.
 
-Limits enforced by the program:
+### HTTP monitor limits
 
 | Option | Default | Maximum |
 | --- | ---: | ---: |
@@ -83,11 +120,16 @@ Limits enforced by the program:
 | --interval | 1 second | No fixed maximum |
 | --timeout | 10 seconds | No fixed maximum |
 
+The browser monitor always performs one page load per invocation and does not
+support concurrent browser sessions.
+
 ## Run tests
 
-Install the project dependencies, then run:
+Install the base project dependencies, then run:
 
     python -m unittest discover -s tests -v
+
+The browser monitor's validation tests do not require Selenium or a browser.
 
 ## Example output
 
@@ -110,13 +152,17 @@ Values above are illustrative; actual results depend on the machine and server.
     ├── README.md
     ├── requirements.txt
     ├── src/
-    │   └── network_monitor.py
+    │   ├── __init__.py
+    │   ├── network_monitor.py
+    │   └── browser_monitor.py
     ├── tests/
-    │   └── test_monitor.py
+    │   ├── test_monitor.py
+    │   └── test_browser_monitor.py
     └── docs/
-        └── networking-basics.md
+        ├── networking-basics.md
+        └── browser-monitoring.md
 
-## How it works
+## How the HTTP monitor works
 
 1. The command-line parser reads the URL and monitoring options.
 2. URL validation blocks non-localhost destinations unless explicitly allowed.
