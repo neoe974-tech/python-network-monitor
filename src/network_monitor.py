@@ -71,9 +71,9 @@ async def monitor(
         connector=connector, timeout=client_timeout, headers=headers
     ) as session:
         async def worker(number: int) -> Result:
+            if number > 1 and interval:
+                await asyncio.sleep(interval * (number - 1))
             async with semaphore:
-                if number > 1 and interval:
-                    await asyncio.sleep(interval * (number - 1))
                 return await check_once(session, url, number)
 
         tasks = [asyncio.create_task(worker(n)) for n in range(1, requests + 1)]
